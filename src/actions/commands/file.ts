@@ -59,7 +59,7 @@ class GoToAlternateFile extends BaseCommand {
 }
 
 @RegisterAction
-class OpenFile extends BaseCommand {
+export class OpenFile extends BaseCommand {
   modes = [Mode.Normal, Mode.Visual];
   keys = ['g', 'f'];
   override isJump = true;
@@ -108,19 +108,28 @@ class OpenFile extends BaseCommand {
     if (await doesFileExist(uri)) {
       return uri.fsPath;
     }
-    const workspaceRoot = workspace.getWorkspaceFolder(vimState.document.uri)?.uri;
-    if (!workspaceRoot) {
-      throw VimError.CantFindFileInPath(pathStr);
+    const workspaceRoots: Uri[] = [];
+    const currentWorkspaceRoot = workspace.getWorkspaceFolder(vimState.document.uri)?.uri;
+    if (currentWorkspaceRoot) {
+      workspaceRoots.push(currentWorkspaceRoot);
     }
-    uri = Uri.file(path.join(workspaceRoot.fsPath, pathStr));
-    if (await doesFileExist(uri)) {
-      return uri.fsPath;
+    for (const folder of workspace.workspaceFolders ?? []) {
+      if (folder.uri.toString() !== currentWorkspaceRoot?.toString()) {
+        workspaceRoots.push(folder.uri);
+      }
     }
+
     const pathStrSegments = pathStr.split(/[\\/]/).filter(Boolean);
-    uri = Uri.joinPath(workspaceRoot, ...pathStrSegments);
-    if (await doesFileExist(uri)) {
-      // fixes https://github.com/VSCodeVim/Vim/issues/9902
-      return uri.path;
+    for (const workspaceRoot of workspaceRoots) {
+      uri = Uri.file(path.join(workspaceRoot.fsPath, pathStr));
+      if (await doesFileExist(uri)) {
+        return uri.fsPath;
+      }
+      uri = Uri.joinPath(workspaceRoot, ...pathStrSegments);
+      if (await doesFileExist(uri)) {
+        // fixes https://github.com/VSCodeVim/Vim/issues/9902
+        return uri.path;
+      }
     }
     throw VimError.CantFindFileInPath(pathStr);
   }
